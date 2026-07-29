@@ -1,0 +1,15 @@
+feature,importance
+current_load,0.44857976
+charge_efficiency,0.13428897
+temperature_max,0.11469972
+discharge_duration,0.082545176
+current_measured,0.076717444
+cycle_normalized,0.037797183
+voltage_load,0.03105122
+capacity_fade_rate,0.021366356
+resistance_proxy,0.0143454755
+temperature_measured,0.01077235
+voltage,0.010604137
+voltage_max,0.009994098
+voltage_min,0.0050540976
+temp_differential,0.0021839961

@@ -1,0 +1,5 @@
+method,target,r2,rmse,unit
+Random Forest,SoH,0.6704,2.131,%
+XGBoost,SoH,0.8293,1.533,%
+Random Forest,RUL,0.6381,16.0,cycles
+XGBoost,RUL,0.6982,14.6,cycles

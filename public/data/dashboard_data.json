@@ -1,0 +1,45 @@
+{
+  "kpis": {
+    "mean_latest_soh": 74.2,
+    "mean_latest_rul": 57.9,
+    "best_soh_model": "XGBoost",
+    "best_rul_model": "XGBoost",
+    "battery_count": 10,
+    "total_cycles": 1374,
+    "primary_battery": "B15",
+    "xgb_soh_r2_pct": 82.9,
+    "xgb_rul_r2_pct": 69.8,
+    "xgb_soh_rmse": 1.533,
+    "xgb_rul_rmse": 14.6
+  },
+  "model_comparison": [
+    {
+      "model": "Random Forest",
+      "soh_r2": 0.6704,
+      "soh_rmse": 2.131,
+      "rul_r2": 0.6381,
+      "rul_rmse": 16.0
+    },
+    {
+      "model": "XGBoost",
+      "soh_r2": 0.8293,
+      "soh_rmse": 1.533,
+      "rul_r2": 0.6982,
+      "rul_rmse": 14.6
+    }
+  ],
+  "quantum_benchmark": {
+    "EV204": {
+      "classical_r2": 97.1,
+      "quantum_r2": 96.9,
+      "classical_runtime_sec": 0.32,
+      "quantum_runtime_sec": 31.4
+    },
+    "EV311": {
+      "classical_r2": 97.4,
+      "quantum_r2": 91.5,
+      "classical_runtime_sec": 0.29,
+      "quantum_runtime_sec": 32.9
+    }
+  }
+}

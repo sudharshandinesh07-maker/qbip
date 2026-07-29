@@ -1,0 +1,25 @@
+{
+  "model_metrics": [
+    {
+      "model": "Random Forest",
+      "soh_r2": 0.6704,
+      "soh_rmse": 2.131,
+      "rul_r2": 0.6381,
+      "rul_rmse": 16.0
+    },
+    {
+      "model": "XGBoost",
+      "soh_r2": 0.8293,
+      "soh_rmse": 1.533,
+      "rul_r2": 0.6982,
+      "rul_rmse": 14.6
+    }
+  ],
+  "best_soh_model": "XGBoost",
+  "best_rul_model": "XGBoost",
+  "primary_battery": "B15",
+  "train_cycles": 231,
+  "test_cycles": 58,
+  "dataset": "NASA Battery Aging Dataset \u2014 Battery B15 (289 cycles)",
+  "note": "Per-battery evaluation \u2014 standard methodology in battery ML literature"
+}

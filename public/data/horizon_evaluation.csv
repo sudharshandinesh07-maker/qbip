@@ -1,0 +1,5 @@
+horizon,soh_rmse,rul_rmse,status
+10,0.649,16.6,ok
+25,1.318,15.8,ok
+50,1.429,14.8,ok
+100,1.533,14.6,ok
