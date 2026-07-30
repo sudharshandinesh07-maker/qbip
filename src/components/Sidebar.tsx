@@ -14,6 +14,7 @@ interface SidebarProps {
   setActiveTab: (tab: NavItem) => void;
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
+  quantumStatus: 'ready' | 'operational' | 'unavailable';
 }
 
 const NAV_ITEMS: { id: NavItem; icon: React.ElementType; label: string }[] = [
@@ -24,7 +25,7 @@ const NAV_ITEMS: { id: NavItem; icon: React.ElementType; label: string }[] = [
   { id: 'Quantum vs Classical', icon: Atom, label: 'Quantum vs Classical' },
 ];
 
-export function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen }: SidebarProps) {
+export function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen, quantumStatus }: SidebarProps) {
   return (
     <>
       {/* Mobile overlay */}
@@ -89,9 +90,19 @@ export function Sidebar({ activeTab, setActiveTab, isOpen, setIsOpen }: SidebarP
           <div className="glass-card p-4 rounded-xl">
             <div className="flex items-center justify-between mb-1">
               <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">System Status</span>
-              <div className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]"></div>
+              <div className={`w-2 h-2 rounded-full ${
+                quantumStatus === 'unavailable'
+                  ? 'bg-red-500 shadow-[0_0_8px_#ef4444]'
+                  : 'bg-emerald-500 shadow-[0_0_8px_#10b981]'
+              }`}></div>
             </div>
-            <p className="text-xs text-slate-300">Quantum Lattice: Operational</p>
+            <p className="text-xs text-slate-300">
+              {quantumStatus === 'unavailable' 
+                ? 'Quantum Lattice: Unavailable' 
+                : quantumStatus === 'ready' 
+                ? 'Quantum Lattice: Ready' 
+                : 'Quantum Lattice: Operational'}
+            </p>
           </div>
         </div>
       </aside>

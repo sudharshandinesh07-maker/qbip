@@ -1,7 +1,11 @@
+import "dotenv/config";
 import express from "express";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
 import { createServer as createViteServer } from "vite";
+import { spawn, ChildProcess } from "child_process";
+import readline from "readline";
+import { Resend } from 'resend';
 
 type BatteryRow = {
   Cycle: number;
@@ -151,6 +155,40 @@ function analyzeBatteryRows(rows: BatteryRow[]) {
   const targetPoints = 60;
   const sampleEvery = Math.max(1, Math.floor(sortedRows.length / targetPoints));
 
+  // Build per-cycle trajectory (SoH + simple linear RUL)
+  const baselineForTraj = average(sortedRows.slice(0, Math.min(5, sortedRows.length)).map((r) => r.Capacity));
+  const batteryTrajectories = sortedRows.map((row, i) => {
+    const trajSoh = clamp((row.Capacity / baselineForTraj) * 100, 0, 110);
+    const priorRows = sortedRows.slice(0, i + 1);
+    let rul_traj = sortedRows.length - i;
+    if (priorRows.length >= 2) {
+      const xs = priorRows.map((r) => r.Cycle);
+      const ys = priorRows.map((r) => r.Capacity);
+      const mx = average(xs);
+      const my = average(ys);
+      let num = 0; let denom = 0;
+      for (let j = 0; j < xs.length; j++) { num += (xs[j]-mx)*(ys[j]-my); denom += (xs[j]-mx)**2; }
+      const slope = denom === 0 ? 0 : num / denom;
+      if (slope < 0) {
+        const intercept = my - slope * mx;
+        rul_traj = Math.max(0, Math.round(((baselineForTraj * 0.8) - intercept) / slope - row.Cycle));
+      }
+    }
+    return { batteryLabel: "Uploaded", cycle: row.Cycle, capacity: row.Capacity, soh: Number(trajSoh.toFixed(2)), rul: rul_traj };
+  });
+
+  // Horizon evaluation proxy (rolling SoH std at different windows)
+  const sohValues = batteryTrajectories.map((t) => t.soh);
+  function rollingStd(vals: number[], w: number) {
+    if (vals.length < w) return 0;
+    const stds: number[] = [];
+    for (let i = 0; i <= vals.length - w; i++) {
+      const sl = vals.slice(i, i+w);
+      const m = average(sl);
+      stds.push(Math.sqrt(sl.reduce((s,v) => s+(v-m)**2, 0)/sl.length));
+    }
+    return average(stds);
+  }
   return {
     soh: Number(soh.toFixed(1)),
     rul,
@@ -166,14 +204,19 @@ function analyzeBatteryRows(rows: BatteryRow[]) {
       temperature: Number(row.Temperature.toFixed(2)),
     })),
     topFactor: featureImportance[0]?.name ?? "Capacity Fade Rate",
+    batteryTrajectories,
+    totalCycles: sortedRows.length,
+    batteryCount: 1,
+    analysisLabel: `Uploaded — ${sortedRows.length} Cycles`,
   };
 }
+
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json());
+  app.use(express.json({ limit: "10mb" }));
 
   // API route for generating explanations
   app.post("/api/recommendation-explanation", async (req, res) => {
@@ -215,11 +258,25 @@ async function startServer() {
     }
   });
 
-  app.post("/api/analyze-battery-csv", express.text({ type: ["text/csv", "text/plain"], limit: "10mb" }), (req, res) => {
+  app.post("/api/analyze-battery-csv", express.text({ type: ["text/csv", "text/plain"], limit: "10mb" }), async (req, res) => {
     try {
       const csvText = typeof req.body === "string" ? req.body : "";
       const rows = parseBatteryCsv(csvText);
-      res.json(analyzeBatteryRows(rows));
+      const analysis = analyzeBatteryRows(rows);
+      
+      const latestCycle = [...rows].sort((a, b) => a.Cycle - b.Cycle).pop();
+      let quantum_prediction = null;
+      if (latestCycle) {
+        quantum_prediction = await predictQuantumSoH(latestCycle);
+      }
+      
+      res.json({
+        ...analysis,
+        classical_prediction: analysis.soh,
+        quantum_prediction,
+        model_used: quantum_prediction !== null ? "Hybrid QNN & Classical Heuristics" : "Classical Heuristics",
+        quantum_specs: qnnSpecs
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to analyze uploaded CSV.";
       res.status(400).json({ error: message });
@@ -231,6 +288,56 @@ async function startServer() {
       res.json(analyzeBatteryRows(parseBatteryCsv(SAMPLE_CSV)));
     } catch (error) {
       res.status(500).json({ error: "Unable to analyze the sample dataset." });
+    }
+  });
+
+  app.post("/api/send-report", async (req, res) => {
+    try {
+      const apiKey = process.env.RESEND_API_KEY;
+      const recipientEmail = process.env.REPORT_RECIPIENT_EMAIL;
+      if (!apiKey || !recipientEmail) {
+        return res.status(500).json({ error: "RESEND_API_KEY and REPORT_RECIPIENT_EMAIL must be set in .env" });
+      }
+
+      const { battery_id, pdf_base64 } = req.body;
+      if (!pdf_base64) {
+        return res.status(400).json({ error: "pdf_base64 is required" });
+      }
+
+      const batteryLabel = battery_id || "EV-204";
+      const dateStr = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+
+      const resend = new Resend(apiKey);
+      await resend.emails.send({
+        from: "QBIP Reports <onboarding@resend.dev>",
+        to: recipientEmail,
+        subject: `QBIP Battery Report — ${batteryLabel} — ${dateStr}`,
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #f8fafc; padding: 32px;">
+            <div style="background: #0f172a; padding: 24px 32px; border-radius: 12px 12px 0 0;">
+              <h1 style="margin: 0; color: #fff; font-size: 20px;">QBIP — Battery Health Report</h1>
+              <p style="margin: 8px 0 0; color: #94a3b8; font-size: 13px;">${batteryLabel} | Generated ${dateStr}</p>
+            </div>
+            <div style="background: #fff; padding: 24px 32px; border: 1px solid #e2e8f0; border-top: none; border-radius: 0 0 12px 12px;">
+              <p style="color: #334155; font-size: 14px; line-height: 1.6;">Your battery health report is attached as a PDF. This report includes the full analysis summary, top contributing degradation factors, and recommended actions.</p>
+              <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+              <p style="color: #64748b; font-size: 12px;">Generated by QBIP — Quantum Battery Intelligence Platform · Prototype Demo</p>
+            </div>
+          </div>
+        `,
+        attachments: [
+          {
+            filename: `QBIP-${batteryLabel.replace(/[^a-z0-9]+/gi, "-")}-Report.pdf`,
+            content: pdf_base64,
+          },
+        ],
+      });
+
+      res.json({ success: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to send email";
+      console.error("Resend email error:", message);
+      res.status(500).json({ error: message });
     }
   });
 
@@ -254,4 +361,68 @@ async function startServer() {
   });
 }
 
+let qnnProcess: ChildProcess | null = null;
+let qnnResolvers: Array<(result: any) => void> = [];
+let qnnSpecs: any = null;
+
+function startQNNProcess() {
+  qnnProcess = spawn("python", ["qnn_wrapper.py"]);
+  
+  if (!qnnProcess.stdout) return;
+  const rl = readline.createInterface({ input: qnnProcess.stdout });
+  rl.on("line", (line) => {
+    try {
+      const data = JSON.parse(line);
+      if (data.status === "ready") {
+        console.log("QNN process is ready.");
+        if (data.specs) {
+          qnnSpecs = data.specs;
+          console.log("QNN Specs loaded:", qnnSpecs);
+        }
+      } else if (qnnResolvers.length > 0) {
+        const resolve = qnnResolvers.shift();
+        if (resolve) resolve(data);
+      }
+    } catch (err) {
+      console.error("Failed to parse QNN output:", line);
+    }
+  });
+
+  qnnProcess.stderr?.on("data", (data) => {
+    console.error(`QNN Error: ${data}`);
+  });
+
+  qnnProcess.on("exit", (code) => {
+    console.log(`QNN process exited with code ${code}`);
+    qnnProcess = null;
+    while(qnnResolvers.length > 0) {
+      const resolve = qnnResolvers.shift();
+      if(resolve) resolve({status: "error", message: "QNN process exited"});
+    }
+  });
+}
+
+async function predictQuantumSoH(features: any): Promise<number | null> {
+  if (!qnnProcess) {
+    return null;
+  }
+  return new Promise((resolve) => {
+    qnnResolvers.push((result) => {
+      if (result.status === "success" && typeof result.prediction === "number") {
+        resolve(result.prediction);
+      } else {
+        console.error("QNN prediction failed:", result.message);
+        resolve(null);
+      }
+    });
+    try {
+      qnnProcess.stdin?.write(JSON.stringify(features) + "\n");
+    } catch (e) {
+      console.error("Failed to write to QNN process stdin");
+      resolve(null);
+    }
+  });
+}
+
+startQNNProcess();
 startServer();

@@ -17,7 +17,7 @@ function riskColor(riskLevel: AppData['riskLevel']): [number, number, number] {
   return [220, 38, 38];
 }
 
-export function generateBatteryReport(data: AppData, batteryName = BATTERY_NAME) {
+export function generateBatteryReport(data: AppData, batteryName = BATTERY_NAME): string {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -161,4 +161,8 @@ export function generateBatteryReport(data: AppData, batteryName = BATTERY_NAME)
   doc.text(FOOTER, margin, pageHeight - 34);
 
   doc.save(`QBIP-${batteryName.replace(/[^a-z0-9]+/gi, '-')}-Report.pdf`);
+  
+  // Return the base64 string for email attachment
+  const dataUri = doc.output('datauristring');
+  return dataUri.split(',')[1];
 }

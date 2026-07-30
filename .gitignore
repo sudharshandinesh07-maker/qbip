@@ -1,8 +1,11 @@
 node_modules/
 build/
 dist/
+cleaned_dataset/
+*.pdf
 coverage/
 .DS_Store
 *.log
+__pycache__/
 .env*
 !.env.example

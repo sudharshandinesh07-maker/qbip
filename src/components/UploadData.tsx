@@ -81,10 +81,49 @@ export function UploadData({ onComplete }: UploadDataProps) {
     }
     runWithProgress(async () => {
       const csvText = await file.text();
-      const result = analyzeUploadedCsv(csvText, file.name);
-      return { ...result, filename: file.name };
+
+      // Call the server API — returns classical + quantum predictions together
+      const response = await fetch('/api/analyze-battery-csv', {
+        method: 'POST',
+        body: csvText,
+        headers: { 'Content-Type': 'text/csv' },
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error ?? `Server error: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      // Map server response fields into the UploadResult shape
+      const appData = {
+        soh: data.soh,
+        rul: data.rul,
+        healthScore: data.healthScore,
+        riskLevel: data.riskLevel,
+        capacityData: data.capacityData ?? [],
+        batteryTrajectories: data.batteryTrajectories ?? [],
+        featureImportance: data.featureImportance ?? [],
+        recentCyclesData: data.recentCyclesData ?? [],
+        topFactor: data.topFactor ?? '',
+        analysisLabel: data.analysisLabel,
+        totalCycles: data.totalCycles,
+        batteryCount: data.batteryCount,
+      };
+
+      return {
+        success: true,
+        appData,
+        filename: file.name,
+        classical_prediction: data.classical_prediction ?? data.soh,
+        quantum_prediction: data.quantum_prediction ?? null,
+        model_used: data.model_used,
+        quantum_specs: data.quantum_specs,
+      };
     });
   };
+
 
   const handleUseSample = () => {
     setError(null);

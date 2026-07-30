@@ -61,8 +61,11 @@ export interface ModelData {
 }
 
 export interface UploadResult {
+  success: boolean;
   appData: AppData;
-  horizonEvaluation: HorizonEvaluation[];
-  modelMetrics: ModelMetric[];
   filename?: string;
+  classical_prediction?: number | null;
+  quantum_prediction?: number | null;
+  model_used?: string;
+  quantum_specs?: { n_qubits: number; n_layers: number };
 }

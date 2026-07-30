@@ -73,8 +73,6 @@ export default function App() {
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
   const { modelData, isLoading: isModelDataLoading } = useModelData();
   const currentData = uploadResult?.appData ?? modelData.dashboard;
-  const currentHorizon = uploadResult?.horizonEvaluation ?? modelData.horizonEvaluation;
-  const currentMetrics = uploadResult?.modelMetrics ?? modelData.modelMetrics;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -100,8 +98,10 @@ export default function App() {
         return (
           <Dashboard
             data={currentData}
-            horizonEvaluation={currentHorizon}
-            modelMetrics={currentMetrics}
+            classicalPrediction={uploadResult?.classical_prediction}
+            quantumPrediction={uploadResult?.quantum_prediction}
+            modelUsed={uploadResult?.model_used}
+            quantumSpecs={uploadResult?.quantum_specs}
           />
         );
       case 'Upload Data':
@@ -137,6 +137,7 @@ export default function App() {
         setActiveTab={setActiveTab} 
         isOpen={isSidebarOpen} 
         setIsOpen={setIsSidebarOpen} 
+        quantumStatus={uploadResult ? (uploadResult.quantum_prediction !== null ? 'operational' : 'unavailable') : 'ready'}
       />
 
       <div className="flex-1 flex flex-col relative z-10 overflow-hidden">

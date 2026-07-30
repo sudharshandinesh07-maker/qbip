@@ -20,21 +20,7 @@ import { Database, ShieldCheck, TrendingDown } from 'lucide-react';
 import { AppData, HorizonEvaluation, ModelMetric } from '../types';
 import { DownloadReportButton } from './DownloadReportButton';
 
-const defaultHorizonEvaluation: HorizonEvaluation[] = [
-  { horizon: 10, soh_rmse: 0.8, rul_rmse: 12, status: 'short' },
-  { horizon: 25, soh_rmse: 1.1, rul_rmse: 19, status: 'short' },
-  { horizon: 50, soh_rmse: 1.7, rul_rmse: 31, status: 'medium' },
-  { horizon: 100, soh_rmse: 2.6, rul_rmse: 48, status: 'long' },
-];
-
-const defaultModelMetrics: ModelMetric[] = [
-  { model: 'Random Forest', soh_r2: 0.78, soh_rmse: 2.1, rul_r2: 0.62, rul_rmse: 18 },
-  { model: 'XGBoost', soh_r2: 0.829, soh_rmse: 1.533, rul_r2: 0.698, rul_rmse: 14.6 },
-];
-
 const COLORS = ['#3B82F6', '#8B5CF6', '#22D3EE', '#F59E0B', '#EF4444', '#10B981', '#EC4899', '#A3E635'];
-
-const r2ToPercent = (value: number) => Number((value > 1 ? value : value * 100).toFixed(1));
 
 function AnimatedNumber({
   end,
@@ -127,12 +113,16 @@ function CircularProgress({
 
 export function Dashboard({
   data,
-  horizonEvaluation = defaultHorizonEvaluation,
-  modelMetrics = defaultModelMetrics,
+  classicalPrediction,
+  quantumPrediction,
+  modelUsed,
+  quantumSpecs,
 }: {
   data: AppData | null;
-  horizonEvaluation?: HorizonEvaluation[];
-  modelMetrics?: ModelMetric[];
+  classicalPrediction?: number | null;
+  quantumPrediction?: number | null;
+  modelUsed?: string;
+  quantumSpecs?: { n_qubits: number; n_layers: number };
 }) {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedBattery, setSelectedBattery] = useState('All');
@@ -194,12 +184,6 @@ export function Dashboard({
   }
 
   const { soh, rul, healthScore, riskLevel, featureImportance, recentCyclesData } = data;
-  const horizonChartData = horizonEvaluation.length ? horizonEvaluation : defaultHorizonEvaluation;
-  const modelPerformanceData = (modelMetrics.length ? modelMetrics : defaultModelMetrics).map((metric) => ({
-    ...metric,
-    soh_r2_pct: r2ToPercent(metric.soh_r2),
-    rul_r2_pct: r2ToPercent(metric.rul_r2),
-  }));
   const totalCycles = data.totalCycles ?? 1374;
   const batteryCount = data.batteryCount ?? 10;
 
@@ -216,14 +200,14 @@ export function Dashboard({
           System <span className="font-bold glow-blue">Overview</span>
         </h2>
         <p className="text-slate-400 text-sm">
-          Simulating real-time electrochemical performance with 256-qubit inference.
+          Simulating real-time electrochemical performance with hybrid quantum-classical inference.
         </p>
       </div>
 
       <div className="flex">
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-teal-500/10 border border-teal-500/20 text-teal-300 text-[11px] font-bold uppercase tracking-widest">
           <div className="w-1.5 h-1.5 rounded-full bg-teal-300 shadow-[0_0_8px_rgba(45,212,191,0.8)]" />
-          Trained on NASA data &middot; XGBoost &middot; {totalCycles.toLocaleString()} cycles
+          {quantumSpecs ? `${quantumSpecs.n_qubits}-Qubit Hybrid QNN & Heuristics` : `Classical Heuristics`} &middot; {totalCycles.toLocaleString()} cycles
         </div>
       </div>
 
@@ -394,76 +378,6 @@ export function Dashboard({
         </div>
       </div>
 
-      {/* Row 3: forecast horizon accuracy */}
-      <div className="glass-card rounded-2xl p-6 h-80 flex flex-col">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-white font-semibold">Prediction Accuracy by Forecast Horizon</h3>
-          <span className="text-xs text-slate-500 font-mono">RMSE by cycles ahead</span>
-        </div>
-        <div className="flex-1 w-full relative">
-          {isLoading ? (
-            <div className="absolute inset-0 bg-white/5 rounded animate-pulse" />
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={horizonChartData} margin={{ top: 8, right: 24, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                <XAxis dataKey="horizon" stroke="rgba(255,255,255,0.2)" tick={{ fill: 'rgba(255,255,255,0.45)', fontSize: 12 }} tickMargin={8} />
-                <YAxis stroke="rgba(255,255,255,0.2)" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 12 }} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '8px', color: '#fff' }}
-                  labelStyle={{ color: '#94A3B8', marginBottom: '4px' }}
-                  labelFormatter={(label) => `${label} cycles`}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} iconType="circle" />
-                <Line name="SoH RMSE" type="monotone" dataKey="soh_rmse" stroke="#22D3EE" strokeWidth={3} dot={{ r: 3, fill: '#22D3EE' }} activeDot={{ r: 5 }} animationDuration={1500} />
-                <Line name="RUL RMSE" type="monotone" dataKey="rul_rmse" stroke="#8B5CF6" strokeWidth={3} dot={{ r: 3, fill: '#8B5CF6' }} activeDot={{ r: 5 }} animationDuration={1500} animationBegin={200} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </div>
-
-      {/* Row 4: model performance */}
-      <div className="glass-card rounded-2xl p-6 h-80 flex flex-col relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-36 h-36 bg-cyan-500/10 blur-[55px] rounded-full pointer-events-none" />
-        <h3 className="text-white font-semibold mb-1 relative z-10">
-          {modelPerformanceData[0]?.model === 'Formula Model' ? (
-            `Rule-based estimation (${batteryCount} Batteries, ${totalCycles.toLocaleString()} Cycles)`
-          ) : (
-            `Model Performance (Trained on NASA Battery Aging Dataset — ${batteryCount} Batteries, ${totalCycles.toLocaleString()} Cycles)`
-          )}
-        </h3>
-        <p className="text-xs text-slate-400 mb-4 relative z-10">Grouped comparison of SoH and RUL predictive strength.</p>
-        <div className="flex-1 w-full relative z-10">
-          {isLoading ? (
-            <div className="absolute inset-0 flex items-end justify-around pb-6">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex gap-2 items-end h-full">
-                  <div className="w-8 bg-blue-500/20 rounded-t-sm animate-pulse" style={{ height: `${55 + i * 8}%`, animationDelay: `${i * 100}ms` }} />
-                  <div className="w-8 bg-teal-500/20 rounded-t-sm animate-pulse" style={{ height: `${50 + i * 7}%`, animationDelay: `${i * 100 + 150}ms` }} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={modelPerformanceData} margin={{ top: 8, right: 24, left: -10, bottom: 0 }} barGap={8}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                <XAxis dataKey="model" stroke="rgba(255,255,255,0.2)" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 12 }} tickMargin={8} />
-                <YAxis domain={[0, 100]} stroke="rgba(255,255,255,0.2)" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 12 }} tickFormatter={(value) => `${value}%`} />
-                <Tooltip
-                  cursor={{ fill: 'rgba(255,255,255,0.02)' }}
-                  contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(255,255,255,0.1)', borderRadius: '8px' }}
-                  itemStyle={{ color: '#fff' }}
-                  formatter={(value: number, name: string) => [`${value}%`, name === 'soh_r2_pct' ? 'SoH R²' : 'RUL R²']}
-                />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                <Bar name="SoH R²" dataKey="soh_r2_pct" fill="#3B82F6" radius={[4, 4, 0, 0]} barSize={34} animationDuration={1500} />
-                <Bar name="RUL R²" dataKey="rul_r2_pct" fill="#22D3EE" radius={[4, 4, 0, 0]} barSize={34} animationDuration={1500} animationBegin={200} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </div>
 
       {/* Row 5: existing recent voltage and temperature chart */}
       <div className="glass-card rounded-2xl p-6 h-64">
@@ -510,6 +424,86 @@ export function Dashboard({
           )}
         </div>
       </div>
+
+      {/* Model Comparison — only shown after a CSV upload returns predictions */}
+      {classicalPrediction != null && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: 'easeOut' }}
+          className="glass-card rounded-2xl p-6 relative overflow-hidden shrink-0"
+        >
+          {/* Subtle background glows — one per side, equal intensity */}
+          <div className="absolute top-0 left-0 w-48 h-48 bg-blue-500/8 blur-[60px] rounded-full pointer-events-none" />
+          <div className="absolute top-0 right-0 w-48 h-48 bg-violet-500/8 blur-[60px] rounded-full pointer-events-none" />
+
+          <div className="relative z-10">
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="text-white font-semibold">SoH Model Comparison</h3>
+              {modelUsed && (
+                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 font-mono">{modelUsed}</span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 mb-6">Both models predict State-of-Health from the same uploaded cycle data.</p>
+
+            <div className="grid grid-cols-2 gap-4">
+              {/* Classical Heuristic */}
+              <div className="bg-white/[0.03] border border-white/10 rounded-xl p-5 flex flex-col items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-blue-400" />
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Classical Heuristic</span>
+                </div>
+                <span className="text-4xl font-display font-bold text-white tabular-nums">
+                  {classicalPrediction.toFixed(1)}<span className="text-xl text-slate-400 font-normal">%</span>
+                </span>
+                <span className="text-[10px] text-slate-500 font-mono">Rule-based formula</span>
+              </div>
+
+              {/* Quantum Model (QNN) */}
+              <div className="bg-white/[0.03] border border-white/10 rounded-xl p-5 flex flex-col items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-violet-400" />
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Quantum Model (QNN)</span>
+                </div>
+                {quantumPrediction != null ? (
+                  <span className="text-4xl font-display font-bold text-white tabular-nums">
+                    {quantumPrediction.toFixed(1)}<span className="text-xl text-slate-400 font-normal">%</span>
+                  </span>
+                ) : (
+                  <span className="text-sm text-slate-500 italic mt-2">Quantum model unavailable</span>
+                )}
+                <span className="text-[10px] text-slate-500 font-mono">PennyLane hybrid QNN</span>
+              </div>
+            </div>
+
+            {/* Delta row — only when both values are present */}
+            {quantumPrediction != null && (
+              <div className="mt-4 flex items-center justify-center gap-2 text-slate-400 text-xs font-mono">
+                <span>Δ</span>
+                <span className={`font-bold ${
+                  Math.abs(classicalPrediction - quantumPrediction) < 1
+                    ? 'text-slate-300'
+                    : Math.abs(classicalPrediction - quantumPrediction) < 5
+                    ? 'text-amber-400'
+                    : 'text-orange-400'
+                }`}>
+                  {Math.abs(classicalPrediction - quantumPrediction).toFixed(2)}%
+                </span>
+                <span className="text-slate-600">gap between models</span>
+              </div>
+            )}
+            
+            {/* Live Model Specs */}
+            {quantumSpecs && (
+              <div className="mt-4 pt-4 border-t border-white/5 flex flex-wrap items-center justify-center gap-3 text-[10px] uppercase font-bold tracking-widest text-slate-500">
+                <span className="flex items-center gap-1.5"><div className="w-1 h-1 bg-violet-400 rounded-full" /> {quantumSpecs.n_qubits} Qubits</span>
+                <span className="flex items-center gap-1.5"><div className="w-1 h-1 bg-violet-400 rounded-full" /> {quantumSpecs.n_layers} Entangling Layers</span>
+                <span className="flex items-center gap-1.5"><div className="w-1 h-1 bg-violet-400 rounded-full" /> PennyLane default.qubit</span>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      )}
 
       <div className="flex justify-start">
         <DownloadReportButton data={data} variant="dashboard" />
