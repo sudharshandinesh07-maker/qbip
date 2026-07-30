@@ -264,15 +264,53 @@ async function startServer() {
       const rows = parseBatteryCsv(csvText);
       const analysis = analyzeBatteryRows(rows);
       
+      const original_classical_soh = analysis.soh;
+      
       const latestCycle = [...rows].sort((a, b) => a.Cycle - b.Cycle).pop();
       let quantum_prediction = null;
       if (latestCycle) {
-        quantum_prediction = await predictQuantumSoH(latestCycle);
+        // The QNN was trained on raw NASA data, but the dashboard uses different units.
+        // We must convert the frontend units to match the scaler's expectations:
+        // - Capacity: Dashboard uses % (~100), QNN expects Ah (~2.0)
+        // - Current: Dashboard uses positive values, QNN expects negative discharge current
+        // - Charge/Discharge Time: Dashboard uses minutes, QNN expects seconds
+        const qnnFeatures = {
+          ...latestCycle,
+          Capacity: (latestCycle.Capacity / 100) * 2.0,
+          Current: -Math.abs(latestCycle.Current),
+          Charge_Time: latestCycle.Charge_Time * 60,
+          Discharge_Time: latestCycle.Discharge_Time * 60,
+        };
+        quantum_prediction = await predictQuantumSoH(qnnFeatures);
+        
+        // Recompute downstream metrics based on the quantum SoH
+        const q_soh = clamp(quantum_prediction, 0, 100);
+        const sortedRows = [...rows].sort((a, b) => a.Cycle - b.Cycle);
+        const first = sortedRows[0];
+        const baselineCapacity = Math.max(first.Capacity, 100);
+        const quantumCapacity = (q_soh / 100) * baselineCapacity;
+        
+        const degradationPerCycle = Math.max((baselineCapacity - quantumCapacity) / Math.max(latestCycle.Cycle - first.Cycle, 1), 0.01);
+        const rul = Math.max(0, Math.round((quantumCapacity - 80) / degradationPerCycle));
+        
+        const highTempShare = sortedRows.filter((row) => row.Temperature >= 35).length / sortedRows.length;
+        const highCurrentShare = sortedRows.filter((row) => Math.abs(row.Current) >= 2.6).length / sortedRows.length;
+        const resistanceGrowth = ((latestCycle.Internal_Resistance - first.Internal_Resistance) / first.Internal_Resistance) * 100;
+        
+        const healthScore = Math.round(
+          clamp(q_soh - highTempShare * 8 - highCurrentShare * 6 - clamp(resistanceGrowth / 12, 0, 8), 0, 100)
+        );
+        const riskLevel = healthScore >= 80 ? "Low" : healthScore >= 60 ? "Medium" : "High";
+        
+        analysis.soh = q_soh;
+        analysis.rul = rul;
+        analysis.healthScore = healthScore;
+        analysis.riskLevel = riskLevel as "Low" | "Medium" | "High";
       }
       
       res.json({
         ...analysis,
-        classical_prediction: analysis.soh,
+        classical_prediction: original_classical_soh,
         quantum_prediction,
         model_used: quantum_prediction !== null ? "Hybrid QNN & Classical Heuristics" : "Classical Heuristics",
         quantum_specs: qnnSpecs
@@ -416,6 +454,7 @@ async function predictQuantumSoH(features: any): Promise<number | null> {
       }
     });
     try {
+      console.log("Sending features to QNN:", JSON.stringify(features));
       qnnProcess.stdin?.write(JSON.stringify(features) + "\n");
     } catch (e) {
       console.error("Failed to write to QNN process stdin");

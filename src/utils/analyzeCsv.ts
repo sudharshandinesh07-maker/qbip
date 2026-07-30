@@ -75,7 +75,7 @@ function parseCsvLine(line: string): string[] {
   return values;
 }
 
-function parseBatteryCsv(csvText: string): BatteryRow[] {
+export function parseBatteryCsv(csvText: string): BatteryRow[] {
   const lines = csvText
     .replace(/^\uFEFF/, '')
     .split(/\r?\n/)

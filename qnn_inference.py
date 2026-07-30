@@ -106,10 +106,17 @@ def predict_soh(feature_dict: dict) -> float:
     x_scaled = _scaler_X.transform(x_raw)
     x_tensor = torch.tensor(x_scaled, dtype=torch.float32)
 
+    import sys
+    print(f"DEBUG: x_raw: {x_raw}", file=sys.stderr)
+    print(f"DEBUG: x_scaled: {x_scaled}", file=sys.stderr)
+
     with torch.no_grad():
         y_scaled = _model(x_tensor).numpy()
 
+    print(f"DEBUG: y_scaled: {y_scaled}", file=sys.stderr)
+
     y_real = _scaler_y.inverse_transform(y_scaled.reshape(-1, 1)).flatten()
+    print(f"DEBUG: y_real: {y_real}", file=sys.stderr)
     return float(y_real[0])
 
 
