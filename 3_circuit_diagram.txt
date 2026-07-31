@@ -1,0 +1,56 @@
+QBIP Quantum Circuit — SoH Prediction
+============================================================
+
+Gate Legend:
+  H    = Hadamard gate (superposition)
+  ●─╰X = CNOT gate (entanglement, Bell state)
+  AngleEmbedding = RY rotations encoding features
+  StronglyEntanglingLayers = trainable Rot + CNOT gates
+  <Z>  = PauliZ measurement → SoH prediction
+
+0: ─╭AngleEmbedding(M0)──H─╭●─╭StronglyEntanglingLayers(M1)─┤  <Z>
+1: ─├AngleEmbedding(M0)────╰X─├StronglyEntanglingLayers(M1)─┤     
+2: ─├AngleEmbedding(M0)───────├StronglyEntanglingLayers(M1)─┤     
+3: ─├AngleEmbedding(M0)───────├StronglyEntanglingLayers(M1)─┤     
+4: ─├AngleEmbedding(M0)───────├StronglyEntanglingLayers(M1)─┤     
+5: ─├AngleEmbedding(M0)───────├StronglyEntanglingLayers(M1)─┤     
+6: ─├AngleEmbedding(M0)───────├StronglyEntanglingLayers(M1)─┤     
+7: ─├AngleEmbedding(M0)───────├StronglyEntanglingLayers(M1)─┤     
+8: ─╰AngleEmbedding(M0)───────╰StronglyEntanglingLayers(M1)─┤     
+
+M0 = 
+tensor([0., 0., 0., 0., 0., 0., 0., 0., 0.])
+M1 = 
+tensor([[[0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.]],
+
+        [[0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.]],
+
+        [[0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.],
+         [0., 0., 0.]]])
+
+Circuit parameters: 9 qubits, 3 layers
+Trainable parameters: 81 weights
+Bell state: qubits 0 and 1 (Hadamard + CNOT)

@@ -1,0 +1,25 @@
+{
+  "model": "Hybrid Quantum-Classical Neural Network (QNN)",
+  "framework": "PennyLane + PyTorch",
+  "simulator": "default.qubit",
+  "dataset": "NASA Battery Aging \u2014 Battery B15",
+  "total_cycles": 2689,
+  "train_cycles": 2151,
+  "test_cycles": 538,
+  "n_qubits": 9,
+  "n_layers": 3,
+  "trainable_params": 164,
+  "quantum_gates": [
+    "Hadamard",
+    "CNOT (Bell state)",
+    "AngleEmbedding (RY)",
+    "StronglyEntanglingLayers (Rot + CNOT ring)"
+  ],
+  "r2_score_pct": 43.64,
+  "rmse_pct": 12.4475,
+  "mae_pct": 7.7947,
+  "training_time_sec": 3689.5,
+  "epochs": 40,
+  "classical_xgb_r2": 82.9,
+  "classical_xgb_rmse": 1.533
+}
